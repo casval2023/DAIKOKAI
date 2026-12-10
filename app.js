@@ -16,7 +16,9 @@
     node.hidden = !label;
   };
 
-  let game = restore() || Rules.newGame(['船長1', '船長2']);
+  const savedGame = restore();
+  let needsSetup = !savedGame;
+  let game = savedGame || Rules.newGame(['船長1', '船長2']);
   let viewer = null;
   let tab = 'sail';
   let selectedRoute = null;
@@ -60,8 +62,7 @@
       if (next.offer?.reply) return next.offer.id;
       if (next.offer) return 1 - next.offer.id;
     }
-    const first = game.turn % 2;
-    return [first, 1 - first].find((id) => !game.players[id].travel && !game.pending[id]) ?? first;
+    return [0, 1].find((id) => !game.players[id].travel && !game.pending[id]) ?? 0;
   }
 
   function payAttention() {
@@ -76,7 +77,11 @@
       return;
     }
     note('');
-    viewer = null;
+    const eventType = game.events[0]?.type;
+    if (game.finished || eventType === 'period' || eventType === 'cross' || viewer !== inputOwner()) {
+      viewer = null;
+    }
+    if (viewer !== null) tab = game.players[viewer].dock ? 'port' : 'sail';
     selectedRoute = null;
     save();
     render(true);
@@ -123,8 +128,8 @@
       content = `<p>ふたりの船が同じ航路で出会いました。最新の噂を教え合えます。</p>
         <div class="action-row">${action('噂を交換する', 'event-share', 'primary')}${action('見送る', 'event-skip')}</div>`;
     } else if (viewer === null) {
-      heading = `${title(inputOwner())}に交代`;
-      content = `<p>携帯を渡してから、下のボタンで入力画面を開きます。</p>${action('自分の画面を開く', 'open', 'primary')}`;
+      heading = `${title(inputOwner())}の入力`;
+      content = `<p>表示された船長に携帯を渡し、その船長が入力画面を開きます。</p>${action('自分の画面を開く', 'open', 'primary')}`;
     } else if (event) {
       ({ heading, content } = eventPanel(event));
     } else {
@@ -299,24 +304,52 @@
     }
   });
 
+  const setup = byId('setup-modal');
+  const setupForm = byId('setup-form');
+  const nameFields = [setupForm.elements.captainA, setupForm.elements.captainB];
+
+  function openSetup() {
+    byId('cancel-setup').hidden = needsSetup;
+    byId('reset-note').hidden = needsSetup;
+    for (const [id, field] of nameFields.entries()) {
+      field.setCustomValidity('');
+      field.value = needsSetup ? '' : game.players[id].name;
+    }
+    setup.showModal();
+  }
+
   byId('show-rules').onclick = () => byId('rules-modal').showModal();
-  byId('show-setup').onclick = () => byId('setup-modal').showModal();
-  byId('cancel-setup').onclick = () => byId('setup-modal').close();
+  byId('show-setup').onclick = openSetup;
+  byId('cancel-setup').onclick = () => setup.close();
+  setup.addEventListener('cancel', (event) => {
+    if (needsSetup) event.preventDefault();
+  });
+  nameFields.forEach((field) => field.addEventListener('input', () => field.setCustomValidity('')));
   byId('world-view').onclick = () => chart.view('world');
   byId('ship-view').onclick = () => chart.view('ship');
   byId('zoom-in').onclick = () => chart.zoom(1.4);
   byId('zoom-out').onclick = () => chart.zoom(1 / 1.4);
   byId('origin-options').innerHTML = Rules.startingPorts.map((id) => `<option value="${id}">${Rules.name(id)}</option>`).join('');
   byId('round-options').innerHTML = Rules.lengths.map((length) => `<option value="${length}" ${length === 60 ? 'selected' : ''}>${length}ターン</option>`).join('');
-  byId('setup-form').onsubmit = (event) => {
+  setupForm.onsubmit = (event) => {
     event.preventDefault();
-    const data = new FormData(event.target);
-    game = Rules.newGame([data.get('captainA'), data.get('captainB')], Number(data.get('rounds')), Number(data.get('origin')));
-    byId('setup-modal').close();
+    for (const field of nameFields) {
+      if (!field.value.trim()) {
+        field.setCustomValidity('船長の名前を入力してください。');
+        field.reportValidity();
+        return;
+      }
+    }
+    const data = new FormData(setupForm);
+    game = Rules.newGame(nameFields.map((field) => field.value), Number(data.get('rounds')), Number(data.get('origin')));
+    needsSetup = false;
+    viewer = null;
+    setup.close();
     commit(true);
   };
 
   render();
+  if (needsSetup) openSetup();
   if (window.matchMedia('(max-width: 710px)').matches) chart.view('ship');
   if ('serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') {
     navigator.serviceWorker.register('./sw.js').catch(() => note('オフライン用の準備に失敗しました。接続した状態で遊べます。'));

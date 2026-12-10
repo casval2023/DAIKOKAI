@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#102e38">
   <meta name="description" content="36の港をめぐり、相場を読みながら資産を競うふたり用の航海ボードゲーム。">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <title>大航海すごろく V02</title>
+  <title>大航海すごろく V02.1</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <link rel="icon" href="./icons/icon-192.png">
@@ -17,7 +17,7 @@
     <div class="masthead-inner">
       <div class="brand">
         <img class="brand-icon" src="./icons/icon-192.png" width="48" height="48" alt="">
-        <div><h1>大航海すごろく</h1><p>ふたり対戦 · V02</p></div>
+        <div><h1>大航海すごろく</h1><p>ふたり対戦 · V02.1</p></div>
       </div>
       <div class="masthead-actions">
         <button class="button button-light" id="show-rules">遊び方</button>
@@ -60,7 +60,7 @@
     <div class="dialog-body">
       <h2 id="rules-heading">遊び方</h2>
       <ul class="rule-list">
-        <li><strong>ふたりで入力。</strong> 画面の表示に従って携帯を渡し、それぞれの行動を入力します。両者の予定が揃うと同じターンの行動が進みます。</li>
+        <li><strong>ふたりで入力。</strong> 画面の表示に従って携帯を渡し、ふたりとも入力するときは船長1、船長2の順です。両者の予定が揃うと同じターンの行動が進みます。</li>
         <li><strong>航海。</strong> 航路を指定すると船速の分ずつ進みます。船団は一番遅い船の速さに合わせます。</li>
         <li><strong>寄港。</strong> 港に着くたびに1ターン使います。その中で積荷の売却、仕入れ、シェア1口の購入、酒場の噂をまとめて選べます。</li>
         <li><strong>情報。</strong> 今いる港の実際の値段を確認できます。遠くの港の様子は酒場や商船の噂から調べます。噂はそれぞれの航海メモに入ります。</li>
@@ -74,8 +74,8 @@
   <dialog id="setup-modal" aria-labelledby="setup-heading">
     <form class="dialog-body" id="setup-form">
       <h2 id="setup-heading">新しい対戦</h2>
-      <label>船長1 <input name="captainA" placeholder="船長1" maxlength="16" autocomplete="off"></label>
-      <label>船長2 <input name="captainB" placeholder="船長2" maxlength="16" autocomplete="off"></label>
+      <label>船長1 <input name="captainA" placeholder="船長1" maxlength="16" autocomplete="off" required></label>
+      <label>船長2 <input name="captainB" placeholder="船長2" maxlength="16" autocomplete="off" required></label>
       <label>出発する港 <select name="origin" id="origin-options"></select></label>
       <label>対戦の長さ <select name="rounds" id="round-options"></select></label>
       <p class="aside-note">開始すると、この端末にある対戦の記録が置き換わります。</p>
@@ -88,6 +88,6 @@
   <script defer src="./world.js"></script>
   <script defer src="./rules.js"></script>
   <script defer src="./chart.js"></script>
-  <script defer src="./app.js"></script>
+  <script defer src="./app.js?v=2.1"></script>
 </body>
 </html>
