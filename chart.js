@@ -33,7 +33,7 @@ function makeChart(canvas, selectPort) {
     [720, 93, 'ヨーロッパ'], [966, 145, 'アジア'],
   ];
   let game = null;
-  let highlightedRoute = null;
+  let highlightedRoutes = new Set();
   let magnification = 1;
   let center = [box.w / 2, box.h / 2];
   let transform = null;
@@ -85,9 +85,9 @@ function makeChart(canvas, selectPort) {
     paint();
   }
 
-  function setState(state, route, followPlayer = false) {
+  function setState(state, routes, followPlayer = false) {
     game = state;
-    highlightedRoute = route;
+    highlightedRoutes = new Set(routes);
     if (followPlayer && mode === 'ship') center = playerPosition(game.players[game.active]);
     paint();
   }
@@ -103,7 +103,7 @@ function makeChart(canvas, selectPort) {
   }
 
   function drawTrack(route, id, reachable, unit) {
-    const emphasis = id === highlightedRoute;
+    const emphasis = highlightedRoutes.has(id);
     const underway = game?.players.some(({ travel }) => travel?.route === id);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';

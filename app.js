@@ -21,11 +21,10 @@
   let game = savedGame || Rules.newGame(['船長1', '船長2']);
   let viewer = null;
   let tab = 'sail';
-  let selectedRoute = null;
+  let selectedPort = null;
   const chart = makeChart(byId('chart'), (port) => {
     if (viewer === null || game.finished || game.events.length || game.players[viewer].dock) return;
-    const route = Rules.connections(game.players[viewer].port).find(({ to }) => to === port);
-    if (route) selectRoute(route.index);
+    if (port !== game.players[viewer].port) selectPort(port);
   });
 
   function restore() {
@@ -33,21 +32,33 @@
       const raw = localStorage.getItem(saveKey);
       if (!raw) return null;
       const saved = JSON.parse(raw);
-      if (![2, Rules.version].includes(saved.version) || !Rules.lengths.includes(saved.rounds) ||
+      if (![2, 3, Rules.version].includes(saved.version) || !Rules.lengths.includes(saved.rounds) ||
           !Number.isInteger(saved.turn) || saved.turn < 0 || saved.turn > saved.rounds ||
           saved.players?.length !== 2 || saved.pending?.length !== 2 || !Array.isArray(saved.events) ||
           !saved.market || !saved.players.every((p) => World.ports[p.port] && typeof p.name === 'string' &&
             Number.isFinite(p.cash) && p.fleet?.length && p.fleet.every((id) => World.ships[id]) &&
             p.cargo && p.basis && p.shares && Array.isArray(p.rumors) && Array.isArray(p.log) &&
             (!p.travel || (World.routes[p.travel.route] && World.ports[p.travel.to])))) throw Error('save');
-      if (saved.version === 2) {
+      if (saved.version < Rules.version) {
+        if (saved.version === 2 && saved.turn === 0) saved.players.forEach((player) => { player.dock = false; });
         saved.version = Rules.version;
+        saved.priceSeed = (saved.seed ^ 0xa17c9e25) >>> 0;
+        saved.drift = World.ports.map(() => 0);
+        for (const player of saved.players) {
+          player.debt = Math.round(Math.max(0, -player.cash) * 100) / 100;
+          player.cash = Math.max(0, player.cash);
+          player.lastLoan = -1;
+        }
         if (saved.pending.some(Boolean)) {
           note('旧版で結果待ちだった行動を取り消しました。このターンの行動を選び直してください。');
           saved.pending = [null, null];
         }
-        if (saved.turn === 0) saved.players.forEach((player) => { player.dock = false; });
       }
+      if (saved.drift?.length !== World.ports.length ||
+          !saved.drift.every((offset) => Number.isInteger(offset) && Math.abs(offset) <= 8) ||
+          !Number.isInteger(saved.priceSeed) ||
+          !saved.players.every((player) => Number.isFinite(player.debt) && player.debt >= 0 &&
+            Number.isInteger(player.lastLoan))) throw Error('financial save');
       return saved;
     } catch {
       note('保存した対戦を読み込めなかったため、新しい対戦を表示しました。');
@@ -90,13 +101,13 @@
       viewer = null;
     }
     if (viewer !== null) tab = game.players[viewer].dock ? 'port' : game.turn === 0 ? 'ship' : 'sail';
-    selectedRoute = null;
+    selectedPort = null;
     save();
     render(true);
   }
 
-  function selectRoute(index) {
-    selectedRoute = index;
+  function selectPort(id) {
+    selectedPort = id;
     tab = 'sail';
     render();
   }
@@ -108,14 +119,16 @@
       : `<strong>第${count}ターン</strong><span>全${game.rounds} · 第${Math.floor(game.turn / 30) + 1}期</span>
         <span class="clock-remaining">次の精算まで ${30 - game.turn % 30}ターン</span>`;
     byId('scoreboard').innerHTML = game.players.map((player, id) => {
-      const location = player.travel ? `${Rules.name(player.travel.to)}へ航海中` : Rules.name(player.port);
+      const location = player.travel ? `${Rules.name(player.travel.goal ?? player.travel.to)}へ航海中` : Rules.name(player.port);
       const status = game.pending[id] ? '入力済み' : player.travel ? '航行中' : player.dock ? '寄港' : '停泊';
       return `<article class="player${viewer === id ? ' current' : ''}" data-player="${id}">
         <span class="player-index">${id + 1}</span><div class="player-name"><strong>${title(id)}</strong><small>${location}</small></div>
         <span class="player-status">${status}</span></article>`;
     }).join('');
 
-    chart.setState({ ...game, active: viewer ?? inputOwner() }, selectedRoute, follow);
+    const captain = viewer ?? inputOwner();
+    const plan = Rules.destinations(game.players[captain].port).find(({ port }) => port === selectedPort);
+    chart.setState({ ...game, active: captain }, plan?.routes || [], follow);
     const event = game.events[0];
     let heading = '';
     let content = '';
@@ -124,7 +137,7 @@
       const scores = Rules.standings(game);
       const difference = scores[0].total - scores[1].total;
       const result = Math.abs(difference) < 0.000001 ? '引き分け' : `${title(difference > 0 ? 0 : 1)}の勝ち！`;
-      const fields = [['現金', 'cash'], ['船', 'fleet'], ['積荷', 'cargo'], ['シェア', 'shares'], ['覇者ボーナス', 'regions'], ['合計', 'total']];
+      const fields = [['現金', 'cash'], ['借入残高', 'debt'], ['船', 'fleet'], ['積荷', 'cargo'], ['シェア', 'shares'], ['覇者ボーナス', 'regions'], ['合計', 'total']];
       content = `<div class="outcome"><h3>${result}</h3></div><table class="ledger-table">
         <thead><tr><th scope="col">内訳</th>${scores.map(({id}) => `<th scope="col">${title(id)}</th>`).join('')}</tr></thead>
         <tbody>${fields.map(([label, key]) => `<tr><th scope="row">${label}</th>${scores.map((score) => `<td>${money(score[key])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
@@ -143,7 +156,7 @@
     } else {
       const player = game.players[viewer];
       heading = Rules.name(player.port);
-      content = `<div class="captain-summary"><strong>${title(viewer)}</strong><span>所持金 ${money(player.cash)}</span>
+      content = `<div class="captain-summary"><strong>${title(viewer)}</strong><span>所持金 ${money(player.cash)}</span><span>借入 ${money(player.debt)}</span>
         <span>積荷 ${Rules.load(player)}/${Rules.hold(player)}</span></div>
         <p class="local-shares">${esc(Rules.name(player.port))}のシェア ·
           自分 <strong>${Rules.share(player)}口</strong> ／ 相手 <strong>${Rules.share(game.players[1 - viewer], player.port)}口</strong></p>
@@ -162,14 +175,20 @@
   }
 
   function sailPanel(player) {
-    const cards = Rules.connections(player.port).map(({ index, to, steps }) => {
-      const turns = Math.ceil(steps / Rules.speed(player));
-      return `<button type="button" class="button button-outline route" data-action="route" data-route="${index}"
-        aria-pressed="${selectedRoute === index}"><span>${Rules.name(to)}</span>
-        <span>${steps}マス</span><small>航海 ${turns}ターン ＋ 寄港1ターン</small></button>`;
-    }).join('');
-    return `<h3>次に行く港</h3><div class="route-list">${cards}</div>
-      ${action('航路を確定', 'depart', 'primary', selectedRoute === null ? 'disabled' : '')}${action('港で待つ（1ターン）', 'wait')}`;
+    const plans = Rules.destinations(player.port);
+    const sailingTurns = ({ distance }) => Math.ceil(distance / Rules.speed(player));
+    const cards = plans.slice(0, 3).map((plan) => `<button type="button" class="button button-outline route"
+      data-action="route" data-port="${plan.port}" aria-pressed="${selectedPort === plan.port}">
+      <span>${Rules.name(plan.port)}</span><span>${plan.distance}マス</span><small>航海 ${sailingTurns(plan)}ターン</small></button>`).join('');
+    const select = plans.map((plan) => `<option value="${plan.port}" ${selectedPort === plan.port ? 'selected' : ''}>
+      ${Rules.name(plan.port)}（航海${sailingTurns(plan)}ターン）</option>`).join('');
+    const plan = plans.find(({ port }) => port === selectedPort);
+    return `<h3>目的地を選ぶ</h3><div class="route-list">${cards}</div>
+      <label class="destination-select">すべての港
+        <select id="destination"><option value="">行き先を選ぶ</option>${select}</select>
+      </label>
+      ${plan ? `<p class="aside-note">${Rules.name(plan.port)}まで航海${sailingTurns(plan)}ターン ＋ 寄港1ターン</p>` : ''}
+      ${action('航路を確定', 'depart', 'primary', plan ? '' : 'disabled')}${action('港で待つ（1ターン）', 'wait')}`;
   }
 
   function harborPanel(player) {
@@ -192,8 +211,13 @@
       </label>
       ${action('積めるだけ仕入れる', 'fill')}
       </fieldset>
-      <label class="option-row"><input type="checkbox" name="hear" ${player.heard ? 'disabled' : 'checked'}>
-        <span>酒場で噂を聞く <small>${player.heard ? 'この寄港で聞いた' : '寄港中に1件'}</small></span></label>
+      <h3>銀行</h3>
+      <label class="option-row"><input type="checkbox" name="loan" ${Rules.canBorrow(game, player) ? '' : 'disabled'}>
+        <span>${money(Rules.loanAmount)}借りる <small>${Rules.canBorrow(game, player) ? '1期に1回。残高に30ターンごとに利息10%' : 'この期は借り入れ済み'}</small></span></label>
+      <label class="trade-row"><span>返済する額 <small>借入残高 ${money(player.debt)}</small></span>
+        <input name="repayment" class="amount" type="number" inputmode="decimal" min="0" max="0" step="0.01" value="0">
+      </label>
+      ${action(player.heard ? 'この寄港で噂を聞いた' : '酒場で噂を聞く', 'tavern', 'outline', player.heard ? 'disabled' : '')}
       <p id="quote" class="trade-total" role="status"></p>
       <button type="submit" class="button button-primary" id="confirm-port">寄港を終える（1ターン）</button>
     </form>`;
@@ -205,7 +229,7 @@
       ? Object.fromEntries([...form.querySelectorAll('[data-origin]')].map((input) => [input.dataset.origin, Number(input.value)]))
       : {};
     return { type: 'port', sell, buy: canTrade ? Number(form.elements.buy.value) : 0,
-      share: form.elements.share.checked, hear: form.elements.hear.checked };
+      share: form.elements.share.checked, loan: form.elements.loan.checked, repay: Number(form.elements.repayment.value) };
   }
 
   function priceSummary() {
@@ -218,13 +242,22 @@
     }
     byId('trade-access').hidden = Boolean(quote?.access);
     form.elements.buy.max = quote?.max ?? 0;
+    form.elements.repayment.max = quote?.repayMax ?? 0;
     const message = form.elements.share.checked && quote && !quote.access
       ? 'シェアの購入資金を確認してください。'
-      : `仕入れは最大${quote?.max ?? 0}個。積荷枠と所持金を確認してください。`;
+      : Number(form.elements.repayment.value) > (quote?.repayMax ?? 0)
+        ? `返済は最大 ${money(quote?.repayMax ?? 0)} です。`
+        : `仕入れは最大${quote?.max ?? 0}個。積荷枠と所持金を確認してください。`;
     byId('quote').textContent = quote?.ok
-      ? `売却 ${money(quote.revenue)} ／ 確定後 ${money(quote.total)}`
+      ? `売却 ${money(quote.revenue)} ／ 確定後 ${money(quote.total)} ／ 借入 ${money(quote.debt)}`
       : message;
     byId('confirm-port').disabled = !quote?.ok;
+  }
+
+  function showRumor(rumor) {
+    byId('rumor-heading').textContent = `${rumor.source}で聞いた噂`;
+    byId('rumor-message').textContent = `${Rules.name(rumor.port)}の${rumor.note}。第${rumor.turn}ターンの話では、${Rules.name(rumor.good)}産の${World.ports[rumor.good].good}が1個 ${money(rumor.price)} で売れるそうです。`;
+    byId('rumor-modal').showModal();
   }
 
   function rumorPanel(player) {
@@ -285,11 +318,26 @@
     if (!button) return;
     const key = button.dataset.action;
     if (key === 'open') return payAttention();
+    if (key === 'event-listen') {
+      const rumor = Rules.finishEvent(game, 'listen');
+      commit(rumor);
+      if (rumor?.source) showRumor(rumor);
+      return;
+    }
     if (key.startsWith('event-')) return commit(Rules.finishEvent(game, key.slice(6)));
     if (viewer === null) return;
     if (key === 'accept') return commit(Rules.acceptTrade(game, viewer), '積荷枠またはシェア上限を超えるため、取引できません。');
     if (key.startsWith('tab-')) { tab = key.slice(4); render(); return; }
-    if (key === 'route') return selectRoute(Number(button.dataset.route));
+    if (key === 'route') return selectPort(Number(button.dataset.port));
+    if (key === 'tavern') {
+      const rumor = Rules.listenTavern(game, viewer);
+      if (!rumor) return note('この寄港で聞ける噂は1件です。');
+      button.textContent = 'この寄港で噂を聞いた';
+      button.disabled = true;
+      save();
+      showRumor(rumor);
+      return;
+    }
     if (key === 'sell-all') {
       command.querySelectorAll('[data-origin]').forEach((input) => { input.value = input.max; });
       return priceSummary();
@@ -299,7 +347,7 @@
       form.elements.buy.value = form.elements.buy.max;
       return priceSummary();
     }
-    const order = key === 'depart' ? { type: 'sail', route: selectedRoute } : { type: key, ship: Number(button.dataset.ship) };
+    const order = key === 'depart' ? { type: 'sail', destination: selectedPort } : { type: key, ship: Number(button.dataset.ship) };
     commit(Rules.submit(game, viewer, order));
   });
 
@@ -311,9 +359,15 @@
       const units = form.elements.units;
       units.disabled = item.value === 'none';
       units.max = item.selectedOptions[0].dataset.limit || 1;
-      units.step = item.value === 'cash' ? 0.25 : 1;
+      units.step = item.value === 'cash' ? 0.01 : 1;
       units.min = units.step;
       units.value = Math.min(Number(units.max), 1);
+    }
+  });
+
+  command.addEventListener('change', (event) => {
+    if (event.target.id === 'destination') {
+      selectPort(event.target.value === '' ? null : Number(event.target.value));
     }
   });
 

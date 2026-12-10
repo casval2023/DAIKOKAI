@@ -199,3 +199,7 @@ dialog::backdrop { background: #09272eaa; }
 .local-shares { font-size: .86rem; padding: 6px 8px; background: #f0ebde; border-radius: 5px; }
 .port-goods { border: 0; min-width: 0; margin: 0; padding: 0; }
 .port-goods:disabled { opacity: .62; }
+
+.destination-select { display: grid; gap: 4px; }
+.destination-select select { width: 100%; }
+.port-goods .amount, input[name="repayment"] { width: 5.9rem; }

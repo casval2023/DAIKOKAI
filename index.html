@@ -6,18 +6,18 @@
   <meta name="theme-color" content="#102e38">
   <meta name="description" content="36の港をめぐり、相場を読みながら資産を競うふたり用の航海ボードゲーム。">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <title>大航海すごろく V02.2</title>
+  <title>大航海すごろく V02.3</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <link rel="icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=2.2">
+  <link rel="stylesheet" href="./style.css?v=2.3">
 </head>
 <body>
   <header class="masthead">
     <div class="masthead-inner">
       <div class="brand">
         <img class="brand-icon" src="./icons/icon-192.png" width="48" height="48" alt="">
-        <div><h1>大航海すごろく</h1><p>ふたり対戦 · V02.2</p></div>
+        <div><h1>大航海すごろく</h1><p>ふたり対戦 · V02.3</p></div>
       </div>
       <div class="masthead-actions">
         <button class="button button-light" id="show-rules">遊び方</button>
@@ -45,7 +45,7 @@
         </div>
         <div class="map-key">
           <span><i class="legend-dot port-dot"></i>港</span>
-          <span><i class="legend-dot next-dot"></i>出航できる港</span>
+          <span><i class="legend-dot next-dot"></i>近くの港</span>
           <span><i class="legend-track"></i>航路</span>
           <span class="map-help">ドラッグで移動</span>
         </div>
@@ -61,13 +61,14 @@
       <h2 id="rules-heading">遊び方</h2>
       <ul class="rule-list">
         <li><strong>ふたりで入力。</strong> 画面の表示に従って携帯を渡し、ふたりとも入力するときは船長1、船長2の順です。両者の予定が揃うと同じターンの行動が進みます。</li>
-        <li><strong>航海。</strong> 航路を指定すると船速の分ずつ進みます。船団は一番遅い船の速さに合わせます。</li>
+        <li><strong>航海。</strong> 全港から目的地を選べます。航路は最短距離でつながる経路を自動で選び、寄港は目的地で行います。船団は一番遅い船の速さに合わせます。</li>
         <li><strong>寄港。</strong> 港に着くたびに1ターン使います。シェア1口の購入、積荷の売却と仕入れ、酒場の噂をまとめて選べます。市場を使うには、その港のシェアが1口以上必要です。</li>
         <li><strong>港のシェア。</strong> 港ごとにふたりで5口を取り合います。早く入力された買い付けから10G、100G、300G、500G、1,000Gの順で取得できます。</li>
-        <li><strong>情報。</strong> 今いる港の実際の値段を確認できます。遠くの港の様子は酒場や商船の噂から調べます。噂はそれぞれの航海メモに入ります。</li>
+        <li><strong>情報。</strong> 今いる港の実際の値段を確認できます。遠くの港の様子は酒場や商船の噂から調べます。噂は聞いた場で表示し、船長ごとの航海メモに入ります。相場は毎ターン少しずつ動きます。</li>
+        <li><strong>銀行。</strong> 港で50Gを1期に1回借りられます。30ターンごとに残高に10%の利息がつき、寄港中に返済できます。</li>
         <li><strong>出会い。</strong> 同じ港に滞在した船長同士で取引できます。提案、交換品の返答、最終承認の順に進めます。海ですれ違った時は噂を交換できます。</li>
         <li><strong>精算。</strong> 10ターンごとに食料代、30ターンごとに船の給料と5口保有港の定期収入を計算し、流行・好景気・不景気を更新します。</li>
-        <li><strong>勝敗。</strong> 最後に現金、船、積荷、港のシェアと地域の覇者ボーナスの合計を比べます。</li>
+        <li><strong>勝敗。</strong> 最後に現金、船、積荷、港のシェアと地域の覇者ボーナスを合計し、借入残高を差し引いた純資産を比べます。</li>
       </ul>
       <form method="dialog"><button class="button button-primary">盤面に戻る</button></form>
     </div>
@@ -86,9 +87,16 @@
       </div>
     </form>
   </dialog>
+  <dialog id="rumor-modal" aria-labelledby="rumor-heading">
+    <div class="dialog-body">
+      <h2 id="rumor-heading"></h2>
+      <p id="rumor-message"></p>
+      <form method="dialog"><button class="button button-primary">閉じる</button></form>
+    </div>
+  </dialog>
   <script defer src="./world.js"></script>
-  <script defer src="./rules.js?v=2.2"></script>
-  <script defer src="./chart.js"></script>
-  <script defer src="./app.js?v=2.2"></script>
+  <script defer src="./rules.js?v=2.3.1"></script>
+  <script defer src="./chart.js?v=2.3"></script>
+  <script defer src="./app.js?v=2.3"></script>
 </body>
 </html>
