@@ -32,7 +32,7 @@
       const raw = localStorage.getItem(saveKey);
       if (!raw) return null;
       const saved = JSON.parse(raw);
-      if (![2, 3, Rules.version].includes(saved.version) || !Rules.lengths.includes(saved.rounds) ||
+      if (![2, 3, 4, Rules.version].includes(saved.version) || !Rules.lengths.includes(saved.rounds) ||
           !Number.isInteger(saved.turn) || saved.turn < 0 || saved.turn > saved.rounds ||
           saved.players?.length !== 2 || saved.pending?.length !== 2 || !Array.isArray(saved.events) ||
           !saved.market || !saved.players.every((p) => World.ports[p.port] && typeof p.name === 'string' &&
@@ -41,14 +41,17 @@
             (!p.travel || (World.routes[p.travel.route] && World.ports[p.travel.to])))) throw Error('save');
       if (saved.version < Rules.version) {
         if (saved.version === 2 && saved.turn === 0) saved.players.forEach((player) => { player.dock = false; });
-        saved.version = Rules.version;
-        saved.priceSeed = (saved.seed ^ 0xa17c9e25) >>> 0;
-        saved.drift = World.ports.map(() => 0);
-        for (const player of saved.players) {
-          player.debt = Math.round(Math.max(0, -player.cash) * 100) / 100;
-          player.cash = Math.max(0, player.cash);
-          player.lastLoan = -1;
+        if (saved.version < 4) {
+          saved.priceSeed = (saved.seed ^ 0xa17c9e25) >>> 0;
+          saved.drift = World.ports.map(() => 0);
+          for (const player of saved.players) {
+            player.debt = Math.round(Math.max(0, -player.cash) * 100) / 100;
+            player.cash = Math.max(0, player.cash);
+            player.lastLoan = -1;
+          }
         }
+        saved.players.forEach((player) => Rules.remapTravel(player.travel));
+        saved.version = Rules.version;
         if (saved.pending.some(Boolean)) {
           note('旧版で結果待ちだった行動を取り消しました。このターンの行動を選び直してください。');
           saved.pending = [null, null];
@@ -177,17 +180,19 @@
   function sailPanel(player) {
     const plans = Rules.destinations(player.port);
     const sailingTurns = ({ distance }) => Math.ceil(distance / Rules.speed(player));
+    const journey = ({ routes }) => routes.some((id) => World.routes[id].kind === 'land') ? '移動' : '航海';
+
     const cards = plans.slice(0, 3).map((plan) => `<button type="button" class="button button-outline route"
       data-action="route" data-port="${plan.port}" aria-pressed="${selectedPort === plan.port}">
-      <span>${Rules.name(plan.port)}</span><span>${plan.distance}マス</span><small>航海 ${sailingTurns(plan)}ターン</small></button>`).join('');
+      <span>${Rules.name(plan.port)}</span><span>${plan.distance}マス</span><small>${journey(plan)} ${sailingTurns(plan)}ターン</small></button>`).join('');
     const select = plans.map((plan) => `<option value="${plan.port}" ${selectedPort === plan.port ? 'selected' : ''}>
-      ${Rules.name(plan.port)}（航海${sailingTurns(plan)}ターン）</option>`).join('');
+      ${Rules.name(plan.port)}（${journey(plan)}${sailingTurns(plan)}ターン）</option>`).join('');
     const plan = plans.find(({ port }) => port === selectedPort);
     return `<h3>目的地を選ぶ</h3><div class="route-list">${cards}</div>
       <label class="destination-select">すべての港
         <select id="destination"><option value="">行き先を選ぶ</option>${select}</select>
       </label>
-      ${plan ? `<p class="aside-note">${Rules.name(plan.port)}まで航海${sailingTurns(plan)}ターン ＋ 寄港1ターン</p>` : ''}
+      ${plan ? `<p class="aside-note">${Rules.name(plan.port)}まで${journey(plan)}${sailingTurns(plan)}ターン ＋ 寄港1ターン</p>` : ''}
       ${action('航路を確定', 'depart', 'primary', plan ? '' : 'disabled')}${action('港で待つ（1ターン）', 'wait')}`;
   }
 

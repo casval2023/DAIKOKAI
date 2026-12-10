@@ -1,5 +1,5 @@
 const Rules = (() => {
-  const version = 4;
+  const version = 5;
   const period = 30;
   const loanAmount = 50;
   const cents = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
@@ -43,6 +43,16 @@ const Rules = (() => {
       .sort((a,b) => a.distance - b.distance || a.port - b.port);
     routeCache.set(origin,result);
     return result;
+  }
+
+  // Route IDs remain stable so old active voyages retain their destinations.
+  const oldRouteSteps = [8, 1, 8, 3, 4, 5, 11, 11, 6, 5, 27, 6, 16, 10, 13, 7, 18, 11, 4, 6, 18, 3, 6, 2, 15, 13, 2, 13, 17, 9, 2, 19, 1, 16, 10, 40, 6, 100];
+
+  function remapTravel(travel) {
+    if (!travel) return;
+    const steps = World.routes[travel.route].steps;
+    const ratio = travel.moved / oldRouteSteps[travel.route];
+    travel.moved = Math.min(steps - 1, Math.max(0, Math.floor(steps * ratio)));
   }
 
   function shiftPrices(game) {
@@ -489,7 +499,7 @@ const Rules = (() => {
     });
   }
 
-  return { version, period, lengths, startingPorts, newGame, name, hold, load, speed, share, connections, destinations,
+  return { version, period, lengths, startingPorts, newGame, name, hold, load, speed, share, connections, destinations, remapTravel,
     loanAmount, canBorrow, listenTavern,
     buyPrice, salePrice, nextShareCost, portQuote, shipAllowed, submit, finishEvent, offerTrade, replyTrade, acceptTrade, standings };
 })();

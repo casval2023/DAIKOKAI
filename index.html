@@ -6,18 +6,18 @@
   <meta name="theme-color" content="#102e38">
   <meta name="description" content="36の港をめぐり、相場を読みながら資産を競うふたり用の航海ボードゲーム。">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <title>大航海すごろく V02.3</title>
+  <title>大航海すごろく V02.4</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <link rel="icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=2.3">
+  <link rel="stylesheet" href="./style.css?v=2.4">
 </head>
 <body>
   <header class="masthead">
     <div class="masthead-inner">
       <div class="brand">
         <img class="brand-icon" src="./icons/icon-192.png" width="48" height="48" alt="">
-        <div><h1>大航海すごろく</h1><p>ふたり対戦 · V02.3</p></div>
+        <div><h1>大航海すごろく</h1><p>ふたり対戦 · V02.4</p></div>
       </div>
       <div class="masthead-actions">
         <button class="button button-light" id="show-rules">遊び方</button>
@@ -47,6 +47,7 @@
           <span><i class="legend-dot port-dot"></i>港</span>
           <span><i class="legend-dot next-dot"></i>近くの港</span>
           <span><i class="legend-track"></i>航路</span>
+          <span><i class="legend-track land-track"></i>陸路</span>
           <span class="map-help">ドラッグで移動</span>
         </div>
       </section>
@@ -94,9 +95,10 @@
       <form method="dialog"><button class="button button-primary">閉じる</button></form>
     </div>
   </dialog>
-  <script defer src="./world.js"></script>
-  <script defer src="./rules.js?v=2.3.1"></script>
-  <script defer src="./chart.js?v=2.3"></script>
-  <script defer src="./app.js?v=2.3"></script>
+  <script defer src="./world.js?v=2.4"></script>
+  <script defer src="./rules.js?v=2.4"></script>
+  <script defer src="./land.js?v=2.4"></script>
+  <script defer src="./chart.js?v=2.4"></script>
+  <script defer src="./app.js?v=2.4"></script>
 </body>
 </html>
