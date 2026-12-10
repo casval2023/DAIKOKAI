@@ -1,7 +1,7 @@
 const Rules = (() => {
-  const version = 2;
+  const version = 3;
   const period = 30;
-  const lengths = [30, 60, 120, 150];
+  const lengths = Array.from({ length: 20 }, (_, index) => (index + 1) * period);
   const startingPorts = [3, 2, 4, 12, 22, 26, 30, 35];
 
   const name = (id) => World.ports[id].name;
@@ -34,7 +34,7 @@ const Rules = (() => {
     const game = {
       version, rounds, turn: 0, seed, players: names.map((label, id) => ({
         name: label.trim().slice(0, 16) || `船長${id + 1}`,
-        port: origin, travel: null, dock: true, cash: 80, fleet: [0],
+        port: origin, travel: null, dock: false, cash: 80, fleet: [0],
         shares: { [origin]: 1 }, cargo: {}, basis: {}, rumors: [], heard: false, log: [],
       })),
       pending: [null, null], events: [], discoveries: {}, together: origin, finished: false,
@@ -88,30 +88,42 @@ const Rules = (() => {
     player.rumors.splice(18);
   }
 
-  function portQuote(game, id, order) {
+  function nextShareCost(game, id) {
+    const port = game.players[id].port;
+    const opponent = game.players[1 - id];
+    const pending = game.pending[1 - id];
+    const reserved = opponent.port === port && pending?.type === 'port' && pending.share;
+    const occupied = share(game.players[id], port) + share(opponent, port) + Number(Boolean(reserved));
+    return World.shareCosts[occupied];
+  }
+
+  function portQuote(game, id, order, reservedFee) {
     const player = game.players[id];
+    const rank = share(player);
+    const rate = reservedFee ?? nextShareCost(game, id);
+    const buysShare = Boolean(order.share);
+    const fee = buysShare ? (rate ?? 0) : 0;
+    const access = rank > 0 || (buysShare && rate !== undefined && player.cash >= fee);
     let quantity = 0;
     let revenue = 0;
-    const buy = order.buy || 0;
+    const buy = order.buy ?? 0;
     if (!Number.isSafeInteger(buy) || buy < 0) return null;
     for (const [origin, units] of Object.entries(order.sell || {})) {
       if (!Number.isSafeInteger(units) || units < 0 || units > count(player.cargo, origin)) return null;
       if (units) {
         quantity += units;
-        revenue += units * salePrice(game, Number(origin), player.port);
+        if (access) revenue += units * salePrice(game, Number(origin), player.port);
       }
     }
-    const rank = share(player);
-    if (order.share && rank === World.shareCosts.length) return null;
-    const fee = order.share ? World.shareCosts[rank] : 0;
     const price = buyPrice(game, player.port);
-    const max = Math.max(0, Math.min(
+    const max = access ? Math.max(0, Math.min(
       hold(player) - load(player) + quantity,
       Math.floor((player.cash + revenue - fee) / price),
-      Math.max(2, 6 * (rank + Number(Boolean(order.share)))),
-    ));
-    return { max, revenue, fee, price, total: player.cash + revenue - fee - price * buy,
-      ok: buy <= max && (!order.share || player.cash + revenue >= fee) };
+      6 * (rank + Number(buysShare)),
+    )) : 0;
+    const canPayForShare = !buysShare || (rate !== undefined && player.cash + revenue >= fee);
+    return { max, revenue, fee, price, access, total: player.cash + revenue - fee - price * buy,
+      ok: buy <= max && (access || quantity === 0) && canPayForShare };
   }
 
   function shiftCargo(player, origin, amount, incomingBasis = 0) {
@@ -128,12 +140,15 @@ const Rules = (() => {
 
   function harbor(game, id, order) {
     const player = game.players[id];
-    const quote = portQuote(game, id, order);
+    const quote = portQuote(game, id, order, order.shareFee);
     for (const [origin, units] of Object.entries(order.sell || {})) {
       if (units) shiftCargo(player, origin, -units);
     }
     if (order.buy) shiftCargo(player, player.port, order.buy, order.buy * quote.price);
-    if (order.share) player.shares[player.port] = share(player) + 1;
+    if (order.share) {
+      player.shares[player.port] = share(player) + 1;
+      memo(player, `${name(player.port)}のシェアを ${quote.fee}G で1口購入。`);
+    }
     if (order.hear && !player.heard) {
       rumorAt(game, player, player.port, '酒場');
       player.heard = true;
@@ -184,15 +199,21 @@ const Rules = (() => {
     if (game.finished || game.events.length || !player || player.travel || game.pending[id]) return false;
     if (player.dock && order.type !== 'port') return false;
     let valid = false;
+    let shareFee;
     switch (order.type) {
-      case 'port': valid = Boolean(portQuote(game, id, order)?.ok); break;
+      case 'port': {
+        const quote = portQuote(game, id, order);
+        valid = Boolean(quote?.ok);
+        shareFee = order.share ? quote?.fee : undefined;
+        break;
+      }
       case 'sail': valid = connections(player.port).some(({ index }) => index === order.route); break;
       case 'shipBuy': case 'shipSell': valid = shipAllowed(game, player, order); break;
       case 'discover': valid = Boolean(World.discoveries[player.port]) && !Object.hasOwn(game.discoveries, player.port); break;
       case 'wait': valid = true; break;
     }
     if (!valid) return false;
-    game.pending[id] = structuredClone(order);
+    game.pending[id] = structuredClone({ ...order, shareFee });
     advance(game);
     return true;
   }
@@ -380,5 +401,5 @@ const Rules = (() => {
   }
 
   return { version, period, lengths, startingPorts, newGame, name, hold, load, speed, share, connections,
-    buyPrice, salePrice, portQuote, shipAllowed, submit, finishEvent, offerTrade, replyTrade, acceptTrade, standings };
+    buyPrice, salePrice, nextShareCost, portQuote, shipAllowed, submit, finishEvent, offerTrade, replyTrade, acceptTrade, standings };
 })();

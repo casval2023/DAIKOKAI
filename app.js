@@ -33,13 +33,21 @@
       const raw = localStorage.getItem(saveKey);
       if (!raw) return null;
       const saved = JSON.parse(raw);
-      if (saved.version !== Rules.version || !Rules.lengths.includes(saved.rounds) ||
+      if (![2, Rules.version].includes(saved.version) || !Rules.lengths.includes(saved.rounds) ||
           !Number.isInteger(saved.turn) || saved.turn < 0 || saved.turn > saved.rounds ||
           saved.players?.length !== 2 || saved.pending?.length !== 2 || !Array.isArray(saved.events) ||
           !saved.market || !saved.players.every((p) => World.ports[p.port] && typeof p.name === 'string' &&
             Number.isFinite(p.cash) && p.fleet?.length && p.fleet.every((id) => World.ships[id]) &&
             p.cargo && p.basis && p.shares && Array.isArray(p.rumors) && Array.isArray(p.log) &&
             (!p.travel || (World.routes[p.travel.route] && World.ports[p.travel.to])))) throw Error('save');
+      if (saved.version === 2) {
+        saved.version = Rules.version;
+        if (saved.pending.some(Boolean)) {
+          note('旧版で結果待ちだった行動を取り消しました。このターンの行動を選び直してください。');
+          saved.pending = [null, null];
+        }
+        if (saved.turn === 0) saved.players.forEach((player) => { player.dock = false; });
+      }
       return saved;
     } catch {
       note('保存した対戦を読み込めなかったため、新しい対戦を表示しました。');
@@ -67,7 +75,7 @@
 
   function payAttention() {
     viewer = inputOwner();
-    tab = game.players[viewer].dock ? 'port' : 'sail';
+    tab = game.players[viewer].dock ? 'port' : game.turn === 0 ? 'ship' : 'sail';
     render(true);
   }
 
@@ -81,7 +89,7 @@
     if (game.finished || eventType === 'period' || eventType === 'cross' || viewer !== inputOwner()) {
       viewer = null;
     }
-    if (viewer !== null) tab = game.players[viewer].dock ? 'port' : 'sail';
+    if (viewer !== null) tab = game.players[viewer].dock ? 'port' : game.turn === 0 ? 'ship' : 'sail';
     selectedRoute = null;
     save();
     render(true);
@@ -137,6 +145,8 @@
       heading = Rules.name(player.port);
       content = `<div class="captain-summary"><strong>${title(viewer)}</strong><span>所持金 ${money(player.cash)}</span>
         <span>積荷 ${Rules.load(player)}/${Rules.hold(player)}</span></div>
+        <p class="local-shares">${esc(Rules.name(player.port))}のシェア ·
+          自分 <strong>${Rules.share(player)}口</strong> ／ 相手 <strong>${Rules.share(game.players[1 - viewer], player.port)}口</strong></p>
         <nav class="actions-tabs" aria-label="行動メニュー">
           ${action('航海', 'tab-sail', 'outline', `aria-pressed="${tab === 'sail'}" ${player.dock ? 'disabled' : ''}`)}
           ${action(player.dock ? '寄港・交易' : '港・交易', 'tab-port', 'outline', `aria-pressed="${tab === 'port'}"`)}
@@ -164,12 +174,16 @@
 
   function harborPanel(player) {
     const port = World.ports[player.port];
-    const rank = Rules.share(player);
+    const cost = Rules.nextShareCost(game, viewer);
     const rows = Object.entries(player.cargo).map(([origin, number]) => `<label class="trade-row">
       <span><strong>${World.ports[origin].good}</strong><small>${Rules.name(origin)}産 · ${number}個 · 売値 ${money(Rules.salePrice(game, Number(origin), port.id))}／個</small></span>
       <input name="sell" class="amount" type="number" inputmode="numeric" min="0" max="${number}" value="0" data-origin="${origin}"
         aria-label="${Rules.name(origin)}の${World.ports[origin].good}を売る数" required></label>`).join('');
     return `<form id="port-form" class="panel">
+      <label class="option-row"><input type="checkbox" name="share" ${cost === undefined ? 'disabled' : ''}>
+        <span>シェアを1口買う <small>${cost === undefined ? '5口の枠は売り切れ' : `${money(cost)} · 次の1口`}</small></span></label>
+      <p class="aside-note" id="trade-access" hidden>シェアが1口あると売買できます。購入できるなら、この寄港から売買が可能です。</p>
+      <fieldset class="port-goods panel" name="goods" ${Rules.share(player) ? '' : 'disabled'}>
       <div><h3>積荷を売る</h3>${rows || '<p class="aside-note">積荷は空です。</p>'}</div>
       ${rows ? action('積荷をすべて売る', 'sell-all') : ''}
       <label class="trade-row">
@@ -177,8 +191,7 @@
         <input name="buy" class="amount" type="number" inputmode="numeric" min="0" max="0" value="0" required aria-label="仕入れる数">
       </label>
       ${action('積めるだけ仕入れる', 'fill')}
-      <label class="option-row"><input type="checkbox" name="share" ${rank === 5 ? 'disabled' : ''}>
-        <span>シェアを1口買う <small>${rank === 5 ? '5口保有済み' : `${money(World.shareCosts[rank])} · 現在${rank}口`}</small></span></label>
+      </fieldset>
       <label class="option-row"><input type="checkbox" name="hear" ${player.heard ? 'disabled' : 'checked'}>
         <span>酒場で噂を聞く <small>${player.heard ? 'この寄港で聞いた' : '寄港中に1件'}</small></span></label>
       <p id="quote" class="trade-total" role="status"></p>
@@ -187,17 +200,30 @@
   }
 
   function readOrder(form) {
-    const sell = Object.fromEntries([...form.querySelectorAll('[data-origin]')].map((input) => [input.dataset.origin, Number(input.value)]));
-    return { type: 'port', sell, buy: Number(form.elements.buy.value), share: form.elements.share.checked, hear: form.elements.hear.checked };
+    const canTrade = !form.elements.namedItem('goods').disabled;
+    const sell = canTrade
+      ? Object.fromEntries([...form.querySelectorAll('[data-origin]')].map((input) => [input.dataset.origin, Number(input.value)]))
+      : {};
+    return { type: 'port', sell, buy: canTrade ? Number(form.elements.buy.value) : 0,
+      share: form.elements.share.checked, hear: form.elements.hear.checked };
   }
 
   function priceSummary() {
     const form = byId('port-form');
-    const quote = Rules.portQuote(game, viewer, readOrder(form));
+    const goods = form.elements.namedItem('goods');
+    let quote = Rules.portQuote(game, viewer, readOrder(form));
+    if (goods.disabled !== !quote?.access) {
+      goods.disabled = !quote?.access;
+      quote = Rules.portQuote(game, viewer, readOrder(form));
+    }
+    byId('trade-access').hidden = Boolean(quote?.access);
     form.elements.buy.max = quote?.max ?? 0;
+    const message = form.elements.share.checked && quote && !quote.access
+      ? 'シェアの購入資金を確認してください。'
+      : `仕入れは最大${quote?.max ?? 0}個。積荷枠と所持金を確認してください。`;
     byId('quote').textContent = quote?.ok
       ? `売却 ${money(quote.revenue)} ／ 確定後 ${money(quote.total)}`
-      : `仕入れは最大${quote?.max ?? 0}個。積荷枠と所持金を確認してください。`;
+      : message;
     byId('confirm-port').disabled = !quote?.ok;
   }
 

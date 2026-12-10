@@ -195,3 +195,7 @@ dialog::backdrop { background: #09272eaa; }
   .brand-icon { display: none; }
   .map-help { display: none !important; }
 }
+
+.local-shares { font-size: .86rem; padding: 6px 8px; background: #f0ebde; border-radius: 5px; }
+.port-goods { border: 0; min-width: 0; margin: 0; padding: 0; }
+.port-goods:disabled { opacity: .62; }
