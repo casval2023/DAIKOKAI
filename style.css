@@ -205,3 +205,45 @@ dialog::backdrop { background: #09272eaa; }
 .port-goods .amount, input[name="repayment"] { width: 5.9rem; }
 
 .map-key .land-track { border-color: #78529a; }
+
+.chart-head { justify-content: flex-start; }
+.chart-head h2 { margin-right: auto; }
+.map-modal { width: min(100% - 16px, 1080px); }
+.map-modal #expand-map { display: none; }
+.map-modal .chart-body { height: clamp(200px, 62dvh, 560px); }
+.map-modal .dialog-body { padding: 10px; }
+.compact-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.compact-actions .button { flex: 1 1 auto; }
+.ship-list { display: grid; gap: 5px; }
+.ship-summary { display: flex; align-items: center; justify-content: space-between; text-align: left; gap: 8px; }
+#quote { overflow-wrap: anywhere; }
+.local-shares[hidden], .aside-note[hidden] { display: none; }
+
+@media (max-width: 710px) {
+  .masthead-inner { min-height: 56px; }
+  .shell { padding-block: 7px 10px; }
+  .clock, .player-strip { margin-bottom: 6px; }
+  .player { min-height: 44px; padding: 5px 8px; align-items: center; grid-template-columns: auto minmax(0,1fr); }
+  .player-index { align-self: center; }
+  .player-status { display: none; }
+  .chart-head { padding-block: 4px; }
+  .play > .chart-card { display: none; }
+  .play[data-screen="sail"] > .chart-card { display: block; }
+  .play > .chart-card .chart-body { height: clamp(100px, 20dvh, 155px); }
+  .play > .chart-card .map-controls, .play > .chart-card .map-key { display: none; }
+  .map-modal .chart-head .map-controls { display: flex; }
+  .play .route-list { display: none; }
+  .play #command { padding: 9px; }
+  .play .turn-header { padding: 7px 9px; }
+  .play .panel { gap: 7px; }
+  .play .actions-tabs { gap: 4px; padding-bottom: 6px; }
+  .play .actions-tabs .button { min-height: 36px; padding: 5px 7px; }
+  .play .ship-summary { min-height: 41px; padding: 6px 9px; }
+  .play .captain-summary { gap: 3px 8px; }
+  .play .local-shares { padding: 4px 7px; }
+}
+@media (max-width: 710px) and (max-height: 650px) {
+  .play > .chart-card .chart-body { height: 96px; }
+  .play .actions-tabs .button { min-height: 34px; }
+  .play .ship-summary { min-height: 37px; }
+}

@@ -6,18 +6,18 @@
   <meta name="theme-color" content="#102e38">
   <meta name="description" content="36の港をめぐり、相場を読みながら資産を競うふたり用の航海ボードゲーム。">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <title>大航海すごろく V02.4</title>
+  <title>大航海すごろく V02.5</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <link rel="icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=2.4">
+  <link rel="stylesheet" href="./style.css?v=2.5">
 </head>
 <body>
   <header class="masthead">
     <div class="masthead-inner">
       <div class="brand">
         <img class="brand-icon" src="./icons/icon-192.png" width="48" height="48" alt="">
-        <div><h1>大航海すごろく</h1><p>ふたり対戦 · V02.4</p></div>
+        <div><h1>大航海すごろく</h1><p>ふたり対戦 · V02.5</p></div>
       </div>
       <div class="masthead-actions">
         <button class="button button-light" id="show-rules">遊び方</button>
@@ -29,10 +29,11 @@
     <p id="notice" class="notice" role="alert" hidden></p>
     <div class="clock" id="clock" aria-live="polite"></div>
     <section class="player-strip" id="scoreboard" aria-label="船長の状況"></section>
-    <div class="play">
-      <section class="chart-card" aria-labelledby="chart-heading">
+    <div class="play" id="play">
+      <section class="chart-card" id="chart-card" aria-labelledby="chart-heading">
         <div class="section-head chart-head">
           <h2 id="chart-heading">世界航路図</h2>
+          <button class="button button-outline" id="expand-map">海図を拡大</button>
           <div class="map-controls" aria-label="地図の表示範囲">
             <button class="button button-outline" id="world-view">全体</button>
             <button class="button button-outline" id="ship-view">船の周り</button>
@@ -57,6 +58,10 @@
       </section>
     </div>
   </main>
+  <dialog id="map-modal" class="map-modal" aria-labelledby="chart-heading">
+    <div id="map-content"></div>
+    <div class="dialog-body"><button type="button" class="button button-primary" id="close-map">海図を閉じる</button></div>
+  </dialog>
   <dialog id="rules-modal" aria-labelledby="rules-heading">
     <div class="dialog-body">
       <h2 id="rules-heading">遊び方</h2>
@@ -66,10 +71,10 @@
         <li><strong>寄港。</strong> 港に着くたびに1ターン使います。シェア1口の購入、積荷の売却と仕入れ、酒場の噂をまとめて選べます。市場を使うには、その港のシェアが1口以上必要です。</li>
         <li><strong>港のシェア。</strong> 港ごとにふたりで5口を取り合います。早く入力された買い付けから10G、100G、300G、500G、1,000Gの順で取得できます。</li>
         <li><strong>情報。</strong> 今いる港の実際の値段を確認できます。遠くの港の様子は酒場や商船の噂から調べます。噂は聞いた場で表示し、船長ごとの航海メモに入ります。相場は毎ターン少しずつ動きます。</li>
-        <li><strong>銀行。</strong> 港で50Gを1期に1回借りられます。30ターンごとに残高に10%の利息がつき、寄港中に返済できます。</li>
+        <li><strong>銀行。</strong> 保有船の売価合計を上限に、支払いの不足分だけ借ります。寄港の精算などでお金が余れば、未払いと借入を自動で返します。利息は30ターンごとに10%。維持費などで枠を超える分は未払いとして繰り越します。</li>
         <li><strong>出会い。</strong> 同じ港に滞在した船長同士で取引できます。提案、交換品の返答、最終承認の順に進めます。海ですれ違った時は噂を交換できます。</li>
         <li><strong>精算。</strong> 10ターンごとに食料代、30ターンごとに船の給料と5口保有港の定期収入を計算し、流行・好景気・不景気を更新します。</li>
-        <li><strong>勝敗。</strong> 最後に現金、船、積荷、港のシェアと地域の覇者ボーナスを合計し、借入残高を差し引いた純資産を比べます。</li>
+        <li><strong>勝敗。</strong> 最後に現金、船、積荷、港のシェアと地域の覇者ボーナスを合計し、借入残高と未払いを差し引いた純資産を比べます。</li>
       </ul>
       <form method="dialog"><button class="button button-primary">盤面に戻る</button></form>
     </div>
@@ -96,9 +101,9 @@
     </div>
   </dialog>
   <script defer src="./world.js?v=2.4"></script>
-  <script defer src="./rules.js?v=2.4"></script>
+  <script defer src="./rules.js?v=2.5"></script>
   <script defer src="./land.js?v=2.4"></script>
   <script defer src="./chart.js?v=2.4"></script>
-  <script defer src="./app.js?v=2.4"></script>
+  <script defer src="./app.js?v=2.5"></script>
 </body>
 </html>

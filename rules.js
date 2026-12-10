@@ -1,8 +1,7 @@
 const Rules = (() => {
-  const version = 5;
+  const version = 6;
   const period = 30;
-  const loanAmount = 50;
-  const cents = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
+  const gold = (value) => Math.round(value + 1e-9);
   const lengths = Array.from({ length: 20 }, (_, index) => (index + 1) * period);
   const startingPorts = [3, 2, 4, 12, 22, 26, 30, 35];
 
@@ -20,7 +19,36 @@ const Rules = (() => {
     return [];
   });
   const cycle = (game) => Math.floor(game.turn / period);
-  const canBorrow = (game, player) => player.lastLoan !== cycle(game);
+  const collateral = (player) => shipSum(player, 'resale');
+  const credit = (player) => Math.max(0, collateral(player) - player.debt);
+
+  function settlement(player, balance) {
+    const limit = collateral(player);
+    const borrowed = Math.min(credit(player), Math.max(0, -balance));
+    const carried = Math.max(0, -balance - borrowed);
+    let cash = Math.max(0, balance);
+    const excessRepayment = Math.min(cash, Math.max(0, player.debt - limit));
+    cash -= excessRepayment;
+    const paid = Math.min(cash, player.unpaid);
+    cash -= paid;
+    const repayment = excessRepayment + Math.min(cash, player.debt - excessRepayment);
+    return { borrowed, carried, paid, repayment, cash: cash - (repayment - excessRepayment),
+      debt: player.debt + borrowed - repayment, unpaid: player.unpaid + carried - paid };
+  }
+
+  function recordSettlement(player, result) {
+    if (result.borrowed) memo(player, `自動借入 ${result.borrowed}G。`);
+    if (result.repayment) memo(player, `自動返済 ${result.repayment}G。`);
+    if (result.carried) memo(player, `未払い ${result.carried}G を繰り越し。`);
+    if (result.paid) memo(player, `未払い ${result.paid}G を精算。`);
+    player.cash = result.cash;
+    player.debt = result.debt;
+    player.unpaid = result.unpaid;
+  }
+
+  function settle(player, net) {
+    recordSettlement(player, settlement(player, player.cash + net));
+  }
   const routeCache = new Map();
 
   function destinations(origin) {
@@ -78,7 +106,7 @@ const Rules = (() => {
     const game = {
       version, rounds, turn: 0, seed, priceSeed: (seed ^ 0xa17c9e25) >>> 0, drift: World.ports.map(() => 0), players: names.map((label, id) => ({
         name: label.trim().slice(0, 16) || `船長${id + 1}`,
-        port: origin, travel: null, dock: false, cash: 80, debt: 0, lastLoan: -1, fleet: [0],
+        port: origin, travel: null, dock: false, cash: 80, debt: 0, unpaid: 0, fleet: [0],
         shares: { [origin]: 1 }, cargo: {}, basis: {}, rumors: [], heard: false, log: [],
       })),
       pending: [null, null], events: [], discoveries: {}, together: origin, finished: false,
@@ -93,11 +121,11 @@ const Rules = (() => {
   }
 
   const priceFactor = (game, port) => localFactor(game, port) * (1 + (game.drift?.[port] ?? 0) / 100);
-  const buyPrice = (game, port) => cents(World.ports[port].buy * priceFactor(game, port));
+  const buyPrice = (game, port) => gold(World.ports[port].buy * priceFactor(game, port));
 
   function salePrice(game, origin, port) {
     const trendy = game.market.trend === origin && World.ports[port].region === game.market.region;
-    return cents(World.ports[origin].sell[port] * priceFactor(game, port) * (trendy ? 2 : 1));
+    return gold(World.ports[origin].sell[port] * priceFactor(game, port) * (trendy ? 2 : 1));
   }
 
   function memo(player, message) {
@@ -159,17 +187,13 @@ const Rules = (() => {
     const rank = share(player);
     const rate = reservedFee ?? nextShareCost(game, id);
     const buysShare = Boolean(order.share);
-    const borrowed = order.loan && canBorrow(game, player) ? loanAmount : 0;
-    const available = cents(player.cash + borrowed);
-    const debt = cents(player.debt + borrowed);
-    const repayment = order.repay ?? 0;
     const fee = buysShare ? (rate ?? 0) : 0;
+    const available = player.cash + credit(player);
     const access = rank > 0 || (buysShare && rate !== undefined && available >= fee);
     let quantity = 0;
     let revenue = 0;
     const buy = order.buy ?? 0;
-    if (!Number.isSafeInteger(buy) || buy < 0 || !Number.isFinite(repayment) || repayment < 0 ||
-        cents(repayment) !== repayment) return null;
+    if (!Number.isSafeInteger(buy) || buy < 0) return null;
     for (const [origin, units] of Object.entries(order.sell || {})) {
       if (!Number.isSafeInteger(units) || units < 0 || units > count(player.cargo, origin)) return null;
       if (units) {
@@ -177,32 +201,33 @@ const Rules = (() => {
         if (access) revenue += units * salePrice(game, Number(origin), player.port);
       }
     }
-    revenue = cents(revenue);
     const price = buyPrice(game, player.port);
-    const beforeBuy = cents(available + revenue - fee);
-    const balance = cents(beforeBuy - price * buy);
+    const budget = available + revenue - fee;
     const max = access ? Math.max(0, Math.min(
       hold(player) - load(player) + quantity,
-      Math.floor((beforeBuy + 1e-9) / price),
+      Math.floor(budget / price),
       6 * (rank + Number(buysShare)),
     )) : 0;
-    const repayMax = Math.max(0, Math.min(debt, balance));
-    const canPayForShare = !buysShare || (rate !== undefined && cents(available + revenue) >= fee);
-    return { max, revenue, fee, price, access, borrowed, repayment, repayMax, debt: cents(debt - repayment),
-      total: cents(balance - repayment),
-      ok: buy <= max && (access || quantity === 0) && canPayForShare && repayment <= repayMax &&
-        (!order.loan || borrowed === loanAmount) };
+    const balance = player.cash + revenue - fee - price * buy;
+    const after = settlement(player, balance);
+    return { ...after, max, revenue, fee, price, access,
+      ok: buy <= max && (access || quantity === 0) && (!buysShare || (rate !== undefined && budget >= 0)) && !after.carried };
+  }
+
+  function cargoCost(player, origin, amount) {
+    return gold(count(player.basis, origin) * amount / count(player.cargo, origin));
   }
 
   function shiftCargo(player, origin, amount, incomingBasis = 0) {
     const units = count(player.cargo, origin);
     const cost = count(player.basis, origin);
+    const removedCost = amount < 0 ? cargoCost(player, origin, -amount) : 0;
     if (units + amount === 0) {
       delete player.cargo[origin];
       delete player.basis[origin];
     } else {
       player.cargo[origin] = units + amount;
-      player.basis[origin] = amount < 0 ? cost * (units + amount) / units : cost + incomingBasis;
+      player.basis[origin] = amount < 0 ? cost - removedCost : cost + incomingBasis;
     }
   }
 
@@ -217,13 +242,7 @@ const Rules = (() => {
       player.shares[player.port] = share(player) + 1;
       memo(player, `${name(player.port)}のシェアを ${quote.fee}G で1口購入。`);
     }
-    if (quote.borrowed) {
-      player.lastLoan = cycle(game);
-      memo(player, `銀行から ${quote.borrowed}G を借りた。`);
-    }
-    if (quote.repayment) memo(player, `銀行に ${quote.repayment}G を返済した。`);
-    player.debt = quote.debt;
-    player.cash = quote.total;
+    recordSettlement(player, quote);
     player.dock = false;
     memo(player, `第${game.turn + 1}ターンに${name(player.port)}で寄港。残高 ${player.cash}G。`);
   }
@@ -249,7 +268,7 @@ const Rules = (() => {
       const card = World.discoveries[player.port];
       if (!Object.hasOwn(game.discoveries, player.port)) {
         game.discoveries[player.port] = id;
-        player.cash += card.reward;
+        settle(player, card.reward);
         memo(player, `${card.name}を発見。報奨金 ${card.reward}G。`);
       } else {
         memo(player, '同じターンにもう一人の船長が先に発見した。');
@@ -261,7 +280,7 @@ const Rules = (() => {
         player.cash -= ship.cost;
       } else {
         player.fleet.splice(player.fleet.indexOf(order.ship), 1);
-        player.cash += ship.resale;
+        settle(player, ship.resale);
       }
     }
   }
@@ -346,14 +365,6 @@ const Rules = (() => {
     });
   }
 
-  function organizeBalance(player) {
-    if (player.cash >= 0) return;
-    const shortage = cents(-player.cash);
-    player.debt = cents(player.debt + shortage);
-    player.cash = 0;
-    memo(player, `支払いの不足分 ${shortage}G を借入残高に加えた。`);
-  }
-
   function advance(game) {
     while (!game.finished && !game.events.length && game.players.every((p, id) => p.travel || game.pending[id])) {
       const orders = game.pending;
@@ -368,23 +379,24 @@ const Rules = (() => {
       game.turn += 1;
       const boundary = game.turn % period === 0;
       for (const player of game.players) {
+        let net = 0;
         if (boundary && player.debt > 0) {
-          const interest = cents(player.debt * 0.1);
-          player.debt = cents(player.debt + interest);
-          if (interest) memo(player, `第${game.turn}ターンの利息 ${interest}G を借入残高に加えた。`);
+          const interest = gold(player.debt / 10);
+          net -= interest;
+          if (interest) memo(player, `第${game.turn}ターンの利息 ${interest}G。`);
         }
         if (game.turn % 10 === 0) {
           const food = shipSum(player, 'food');
-          player.cash -= food;
+          net -= food;
           memo(player, `第${game.turn}ターンの食料代 ${food}G。`);
         }
         if (boundary) {
           const wages = shipSum(player, 'wage');
           const income = Object.values(player.shares).filter((rank) => rank === 5).length * 50;
-          player.cash += income - wages;
+          net += income - wages;
           memo(player, `第${game.turn}ターンの給料 ${wages}G・シェア収入 ${income}G。`);
         }
-        organizeBalance(player);
+        if (game.turn % 10 === 0) settle(player, net);
       }
       if (boundary && game.turn < game.rounds) {
         game.market = market(game);
@@ -430,7 +442,7 @@ const Rules = (() => {
     const { kind, value, good } = offer;
     if (kind === 'none') return true;
     if (!Number.isFinite(value) || value <= 0) return false;
-    if (kind === 'cash') return value <= player.cash && cents(value) === value;
+    if (kind === 'cash') return value <= player.cash && Number.isSafeInteger(value);
     if (!Number.isSafeInteger(value)) return false;
     if (kind === 'cargo') return Number.isSafeInteger(good) && value <= count(player.cargo, good);
     return value <= share(player, meet.port);
@@ -460,7 +472,7 @@ const Rules = (() => {
     const cargoDelta = (offer) => offer.kind === 'cargo' ? offer.value : 0;
     const shareDelta = (offer) => offer.kind === 'share' ? offer.value : 0;
     const basis = offers.map((offer, index) => offer.kind === 'cargo'
-      ? count(players[index].basis, offer.good) * offer.value / count(players[index].cargo, offer.good) : 0);
+      ? cargoCost(players[index], offer.good, offer.value) : 0);
     for (const [index, who] of players.entries()) {
       if (load(who) - cargoDelta(offers[index]) + cargoDelta(offers[1 - index]) > hold(who)) return false;
       if (share(who, event.port) - shareDelta(offers[index]) + shareDelta(offers[1 - index]) > 5) return false;
@@ -468,7 +480,7 @@ const Rules = (() => {
     for (const [index, offer] of offers.entries()) {
       const payer = players[index];
       if (offer.kind === 'cargo') shiftCargo(payer, offer.good, -offer.value);
-      if (offer.kind === 'cash') payer.cash = cents(payer.cash - offer.value);
+      if (offer.kind === 'cash') payer.cash -= offer.value;
       if (offer.kind === 'share') {
         payer.shares[event.port] -= offer.value;
         if (!payer.shares[event.port]) delete payer.shares[event.port];
@@ -477,7 +489,7 @@ const Rules = (() => {
     for (const [index, offer] of offers.entries()) {
       const receiver = players[1 - index];
       if (offer.kind === 'cargo') shiftCargo(receiver, offer.good, offer.value, basis[index]);
-      if (offer.kind === 'cash') receiver.cash = cents(receiver.cash + offer.value);
+      if (offer.kind === 'cash') settle(receiver, offer.value);
       if (offer.kind === 'share') receiver.shares[event.port] = share(receiver, event.port) + offer.value;
       memo(receiver, `${name(event.port)}で船長同士の取引が成立した。`);
     }
@@ -494,12 +506,12 @@ const Rules = (() => {
         const controlled = ports.filter((port) => share(player, port.id) > share(game.players[1 - id], port.id)).length;
         return bonus + (controlled > ports.length / 2 ? region.bonus : 0);
       }, 0);
-      return { id, cash: player.cash, fleet, cargo, shares, regions, debt: -player.debt,
-        total: cents(player.cash + fleet + cargo + shares + regions - player.debt) };
+      return { id, cash: player.cash, fleet, cargo, shares, regions, debt: -player.debt, unpaid: -player.unpaid,
+        total: player.cash + fleet + cargo + shares + regions - player.debt - player.unpaid };
     });
   }
 
   return { version, period, lengths, startingPorts, newGame, name, hold, load, speed, share, connections, destinations, remapTravel,
-    loanAmount, canBorrow, listenTavern,
+    gold, collateral, credit, listenTavern,
     buyPrice, salePrice, nextShareCost, portQuote, shipAllowed, submit, finishEvent, offerTrade, replyTrade, acceptTrade, standings };
 })();

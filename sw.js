@@ -1,8 +1,8 @@
 const prefix = `daikokai:${self.registration.scope}:`;
-const cacheName = `${prefix}v02.4`;
+const cacheName = `${prefix}v02.5`;
 const files = [
-  './', './index.html', './style.css?v=2.4', './world.js?v=2.4', './rules.js?v=2.4', './chart.js?v=2.4', './land.js?v=2.4',
-  './app.js?v=2.4', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
+  './', './index.html', './style.css?v=2.5', './world.js?v=2.4', './rules.js?v=2.5', './chart.js?v=2.4', './land.js?v=2.4',
+  './app.js?v=2.5', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
 ];
 
 self.addEventListener('install', (event) => {
